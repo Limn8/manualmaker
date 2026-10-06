@@ -17,7 +17,7 @@ import {
   DEFAULT_VIDEO_TTS_VOICE,
 } from '../types';
 import { requestGeminiSpeech } from '../tts/gemini';
-import { downloadBlob, fitRect, loadImage, sanitizeFilename } from '../utils';
+import { downloadBlob, drawMarks, fitRect, loadImage, sanitizeFilename } from '../utils';
 
 const W = 1280;
 const H = 720;
@@ -246,6 +246,18 @@ export async function exportVideo(
         drawTag(bx, by, bw, bh, step.action, boxColor, captionH);
       }
     }
+
+    drawMarks(
+      ctx,
+      step.marks,
+      dx,
+      dy,
+      fit.w,
+      fit.h,
+      step.boxColor ?? DEFAULT_BOX_COLOR,
+      step.boxShape ?? DEFAULT_BOX_SHAPE,
+      4,
+    );
 
     // caption bar
     ctx.fillStyle = '#ffffff';

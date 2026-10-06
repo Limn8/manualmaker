@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { loadImage, redact } from '../utils';
 
 interface Props {
   image: string;
@@ -15,10 +16,20 @@ interface Sel {
   y2: number;
 }
 
+type Tool = 'crop' | 'mosaic' | 'fill';
+
+const TOOL_LABELS: Record<Tool, string> = { crop: '자르기', mosaic: '모자이크', fill: '색상자' };
+
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 
-export default function CropModal({ image, editing, onDone, onClose }: Props) {
+export default function CropModal({ image: initialImage, editing, onDone, onClose }: Props) {
+  // Mosaic / color box are burned into this working copy; only it is ever saved.
+  const [image, setImage] = useState(initialImage);
+  const [tool, setTool] = useState<Tool>('crop');
+  const [fillColor, setFillColor] = useState('#000000');
+  // Redactions run in order on the latest image; confirm waits for them so none is dropped.
+  const pendingRef = useRef<Promise<string>>(Promise.resolve(initialImage));
   const [sel, setSel] = useState<Sel | null>(null);
   const [dragging, setDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -75,16 +86,30 @@ export default function CropModal({ image, editing, onDone, onClose }: Props) {
     if (sel) {
       const w = Math.abs(sel.x2 - sel.x1);
       const h = Math.abs(sel.y2 - sel.y1);
-      if (w < 0.02 || h < 0.02) setSel(null);
+      if (w < 0.02 || h < 0.02) {
+        setSel(null);
+      } else if (tool !== 'crop') {
+        const r = { x: Math.min(sel.x1, sel.x2), y: Math.min(sel.y1, sel.y2), w, h };
+        const fill = tool === 'fill' ? fillColor : undefined;
+        const prev = pendingRef.current;
+        const next = prev.then((img) => redact(img, r, fill));
+        pendingRef.current = next.catch((err) => {
+          alert('이미지 편집에 실패했습니다: ' + (err instanceof Error ? err.message : String(err)));
+          return prev;
+        });
+        next.then(setImage, () => {});
+        setSel(null);
+      }
     }
   }
 
-  function confirm(cropped: boolean) {
+  async function confirm(cropped: boolean) {
+    const latest = await pendingRef.current;
     if (!cropped || !sel) {
-      onDone(image);
+      onDone(latest);
       return;
     }
-    const img = imgRef.current!;
+    const img = await loadImage(latest);
     const x = Math.min(sel.x1, sel.x2) * img.naturalWidth;
     const y = Math.min(sel.y1, sel.y2) * img.naturalHeight;
     const w = Math.abs(sel.x2 - sel.x1) * img.naturalWidth;
@@ -121,9 +146,35 @@ export default function CropModal({ image, editing, onDone, onClose }: Props) {
             ✕
           </button>
         </div>
+        <div className="crop-zoom">
+          <div className="action-picker compact">
+            {(Object.keys(TOOL_LABELS) as Tool[]).map((t) => (
+              <button
+                key={t}
+                className={'chip' + (tool === t ? ' active' : '')}
+                onClick={() => {
+                  setTool(t);
+                  setSel(null);
+                }}
+              >
+                {TOOL_LABELS[t]}
+              </button>
+            ))}
+          </div>
+          {tool === 'fill' && (
+            <input
+              className="color-input"
+              type="color"
+              value={fillColor}
+              onChange={(e) => setFillColor(e.target.value)}
+              title="상자 색"
+            />
+          )}
+        </div>
         <p className="crop-hint">
-          드래그해서 사용할 영역을 선택하세요. 확대/축소로 세밀하게 자를 수 있고, 선택하지 않으면 전체
-          이미지가 사용됩니다.
+          {tool === 'crop'
+            ? '드래그해서 사용할 영역을 선택하세요. 확대/축소로 세밀하게 자를 수 있고, 선택하지 않으면 전체 이미지가 사용됩니다.'
+            : '가릴 영역을 드래그하세요. 저장하면 이미지 자체가 바뀌어 원본은 복구할 수 없습니다.'}
         </p>
 
         <div className="crop-zoom">
@@ -165,7 +216,12 @@ export default function CropModal({ image, editing, onDone, onClose }: Props) {
               onLoad={onImgLoad}
               style={{ width: '100%', display: 'block' }}
             />
-            {sel && selStyle && <div className="crop-sel" style={selStyle} />}
+            {sel && selStyle && (
+              <div
+                className="crop-sel"
+                style={tool === 'fill' ? { ...selStyle, background: fillColor } : selStyle}
+              />
+            )}
           </div>
         </div>
 
@@ -177,7 +233,7 @@ export default function CropModal({ image, editing, onDone, onClose }: Props) {
           <button className="btn" onClick={() => confirm(false)}>
             전체 사용
           </button>
-          <button className="btn primary" disabled={!sel} onClick={() => confirm(true)}>
+          <button className="btn primary" disabled={!sel || tool !== 'crop'} onClick={() => confirm(true)}>
             선택 영역 사용
           </button>
         </div>

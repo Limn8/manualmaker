@@ -319,6 +319,12 @@ export default function App() {
     }
   }
 
+  function newManual() {
+    if (project.steps.length > 0 && !confirm('현재 작업을 지우고 새로 만들까요? 필요하면 먼저 "저장"하세요.')) return;
+    setProject(newProject());
+    setSelectedId(null);
+  }
+
   function exportJson() {
     const blob = new Blob([JSON.stringify(project, null, 2)], {
       type: 'application/json',
@@ -394,6 +400,9 @@ export default function App() {
             영상
           </button>
           <div className="divider" />
+          <button className="btn ghost" onClick={newManual} title="현재 작업을 비우고 새 매뉴얼 시작">
+            새로 만들기
+          </button>
           <button className="btn ghost" onClick={exportJson} title="프로젝트를 JSON 파일로 저장">
             저장
           </button>

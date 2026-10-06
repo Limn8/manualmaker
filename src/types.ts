@@ -79,11 +79,17 @@ export interface Box {
   h: number;
 }
 
+/** Extra numbered box (static annotation, not an interaction target) */
+export interface NumberedBox extends Box {
+  num: number;
+}
+
 export interface Step {
   id: string;
   /** data URL of the screenshot */
   image: string;
   box: Box | null;
+  marks?: NumberedBox[];
   action: ActionType;
   boxColor?: string;
   boxShape?: BoxShape;

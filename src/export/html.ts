@@ -36,6 +36,8 @@ main{flex:1;display:flex;align-items:center;justify-content:center;padding:20px;
 .box-type{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:5px;pointer-events:auto}
 .box-type input{width:100%;min-width:120px;background:rgba(255,255,255,.96);border-color:rgba(49,130,246,.32);box-shadow:0 4px 16px rgba(2,32,71,.08)}
 .wrong-msg{color:var(--danger);font-size:12px;font-weight:700;background:rgba(255,255,255,.9);border-radius:8px;padding:2px 6px;width:max-content;max-width:100%}
+.mark{position:absolute;border:3px solid;pointer-events:none}
+.mark-num{position:absolute;left:-13px;top:-13px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(2,32,71,.25)}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 4px rgba(49,130,246,.22),0 0 20px rgba(49,130,246,.35)}50%{box-shadow:0 0 0 9px rgba(49,130,246,.1),0 0 32px rgba(49,130,246,.5)}}
 footer{background:var(--panel);padding:16px 24px;display:flex;align-items:center;gap:14px;flex-shrink:0;min-height:80px;border-top:1px solid var(--fill)}
 .badge{display:inline-flex;align-items:center;gap:5px;background:var(--tint);color:var(--accent);font-size:12px;font-weight:700;padding:4px 11px;border-radius:8px;flex-shrink:0}
@@ -70,7 +72,7 @@ input.wrong{border-color:var(--danger);background:#fdecee}
 <header><h1 id="title"></h1><span class="count" id="count"></span></header>
 <div class="progress"><i id="bar" style="width:0"></i></div>
 <main id="main">
-  <div class="wrap" id="wrap"><img id="img" draggable="false" /><div class="box" id="box"></div></div>
+  <div class="wrap" id="wrap"><img id="img" draggable="false" /><div id="marks"></div><div class="box" id="box"></div></div>
   <div class="done" id="done" style="display:none"></div>
 </main>
 <footer id="footer"></footer>
@@ -159,6 +161,7 @@ function render(){
     wrap.style.display='none';
     box.style.opacity='0';prevBox=false;
     if(boxUnbind){boxUnbind();boxUnbind=null;}
+    document.getElementById('marks').innerHTML='';
     doneEl.style.display='block';
     doneEl.innerHTML='<div class="big">🎉</div><h2>매뉴얼 완료!</h2><p>'+steps.length+'개 단계를 모두 마쳤습니다.</p><button id="restart" class="primary">처음부터 다시</button>';
     document.getElementById('restart').onclick=function(){idx=0;render();};
@@ -182,6 +185,10 @@ function render(){
     tmp.onload=function(){img.setAttribute('src',s.image);requestAnimationFrame(function(){img.style.opacity='1';});};
     tmp.src=s.image;
   }else{img.style.opacity='1';}
+
+  document.getElementById('marks').innerHTML=(s.marks||[]).map(function(m){
+    return '<div class="mark" style="left:'+(m.x*100)+'%;top:'+(m.y*100)+'%;width:'+(m.w*100)+'%;height:'+(m.h*100)+'%;border-color:'+esc(color)+';border-radius:'+boxRadius(shape)+'"><span class="mark-num" style="background:'+esc(color)+'">'+esc(String(m.num))+'</span></div>';
+  }).join('');
 
   // box (animate position between steps)
   if(s.box){

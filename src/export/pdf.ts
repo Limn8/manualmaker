@@ -1,7 +1,7 @@
 ﻿import { jsPDF } from 'jspdf';
 import type { Project, Step } from '../types';
 import { ACTION_LABELS, DEFAULT_BOX_COLOR, DEFAULT_BOX_SHAPE } from '../types';
-import { fitRect, loadImage, sanitizeFilename } from '../utils';
+import { drawMarks, fitRect, loadImage, sanitizeFilename } from '../utils';
 
 const PAGE_W = 1600;
 const PAGE_H = 1000;
@@ -110,6 +110,18 @@ function renderStepPage(
     strokeBox(ctx, bx, by, bw, bh, step.boxShape ?? DEFAULT_BOX_SHAPE);
     ctx.restore();
   }
+
+  drawMarks(
+    ctx,
+    step.marks,
+    dx,
+    dy,
+    fit.w,
+    fit.h,
+    step.boxColor ?? DEFAULT_BOX_COLOR,
+    step.boxShape ?? DEFAULT_BOX_SHAPE,
+    5,
+  );
 
   // caption bar
   const capY = PAGE_H - CAPTION_H;

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { ActionType, Box, BoxShape, Step } from '../types';
+import type { ActionType, Box, BoxShape, NumberedBox, Step } from '../types';
 import {
   ACTION_LABELS,
   BOX_COLOR_PRESETS,
@@ -25,10 +25,13 @@ interface Edges {
   b: boolean;
 }
 
+/** 'main' = the action box, number = index into step.marks */
+type Target = 'main' | number;
+
 type Drag =
-  | { mode: 'draw'; sx: number; sy: number; previousBox: Box | null }
-  | { mode: 'move'; offX: number; offY: number; box: Box }
-  | { mode: 'resize'; edges: Edges; box: Box };
+  | { mode: 'draw'; target: Target; sx: number; sy: number; previousBox: Box | null }
+  | { mode: 'move'; target: Target; offX: number; offY: number; box: Box }
+  | { mode: 'resize'; target: Target; edges: Edges; box: Box };
 
 const HANDLE_PX = 10;
 
@@ -36,6 +39,22 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
   const wrapRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const [, forceRender] = useState(0);
+  const [tool, setTool] = useState<'main' | 'mark'>('main');
+  const marks = step.marks ?? [];
+
+  function getBox(t: Target): Box | null {
+    return t === 'main' ? step.box : (marks[t] ?? null);
+  }
+
+  function setBox(t: Target, b: Box | null) {
+    if (t === 'main') onChange({ box: b });
+    else if (b) onChange({ marks: marks.map((m, i) => (i === t ? { ...m, ...b } : m)) });
+    else onChange({ marks: marks.filter((_, i) => i !== t) });
+  }
+
+  function updateMark(i: number, patch: Partial<NumberedBox>) {
+    onChange({ marks: marks.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
+  }
 
   function norm(e: React.PointerEvent): { x: number; y: number } {
     const rect = wrapRef.current!.getBoundingClientRect();
@@ -80,20 +99,30 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
       // pointer capture is best-effort (can fail for synthetic events)
     }
     const p = norm(e);
-    const box = step.box;
-    if (box) {
+    // topmost first: numbered boxes render above the main box
+    const targets: Target[] = [...marks.map((_, i) => i).reverse(), 'main'];
+    for (const target of targets) {
+      const box = getBox(target);
+      if (!box) continue;
       const edges = hitHandle(p, box);
       if (edges) {
-        dragRef.current = { mode: 'resize', edges, box };
+        dragRef.current = { mode: 'resize', target, edges, box };
         return;
       }
       if (p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h) {
-        dragRef.current = { mode: 'move', offX: p.x - box.x, offY: p.y - box.y, box };
+        dragRef.current = { mode: 'move', target, offX: p.x - box.x, offY: p.y - box.y, box };
         return;
       }
     }
-    dragRef.current = { mode: 'draw', sx: p.x, sy: p.y, previousBox: box };
-    onChange({ box: { x: p.x, y: p.y, w: 0, h: 0 } });
+    const fresh = { x: p.x, y: p.y, w: 0, h: 0 };
+    if (tool === 'mark') {
+      const num = marks.reduce((n, m) => Math.max(n, m.num), 0) + 1;
+      dragRef.current = { mode: 'draw', target: marks.length, sx: p.x, sy: p.y, previousBox: null };
+      onChange({ marks: [...marks, { ...fresh, num }] });
+    } else {
+      dragRef.current = { mode: 'draw', target: 'main', sx: p.x, sy: p.y, previousBox: step.box };
+      onChange({ box: fresh });
+    }
   }
 
   function onPointerMove(e: React.PointerEvent) {
@@ -101,22 +130,18 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
     if (!drag) return;
     const p = norm(e);
     if (drag.mode === 'draw') {
-      onChange({
-        box: {
+      setBox(drag.target, {
           x: Math.min(drag.sx, p.x),
           y: Math.min(drag.sy, p.y),
           w: Math.abs(p.x - drag.sx),
           h: Math.abs(p.y - drag.sy),
-        },
       });
     } else if (drag.mode === 'move') {
       const { box } = drag;
-      onChange({
-        box: {
-          ...box,
-          x: Math.min(1 - box.w, Math.max(0, p.x - drag.offX)),
-          y: Math.min(1 - box.h, Math.max(0, p.y - drag.offY)),
-        },
+      setBox(drag.target, {
+        ...box,
+        x: Math.min(1 - box.w, Math.max(0, p.x - drag.offX)),
+        y: Math.min(1 - box.h, Math.max(0, p.y - drag.offY)),
       });
     } else {
       const { box, edges } = drag;
@@ -124,13 +149,11 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
       let x2 = edges.r ? p.x : box.x + box.w;
       let y1 = edges.t ? p.y : box.y;
       let y2 = edges.b ? p.y : box.y + box.h;
-      onChange({
-        box: {
-          x: Math.min(x1, x2),
-          y: Math.min(y1, y2),
-          w: Math.abs(x2 - x1),
-          h: Math.abs(y2 - y1),
-        },
+      setBox(drag.target, {
+        x: Math.min(x1, x2),
+        y: Math.min(y1, y2),
+        w: Math.abs(x2 - x1),
+        h: Math.abs(y2 - y1),
       });
     }
     forceRender((n) => n + 1);
@@ -141,8 +164,9 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
     dragRef.current = null;
     if (!drag) return;
     // discard boxes too small to be intentional
-    if (step.box && (step.box.w < 0.01 || step.box.h < 0.01)) {
-      onChange({ box: drag.mode === 'draw' ? drag.previousBox : drag.box });
+    const b = getBox(drag.target);
+    if (b && (b.w < 0.01 || b.h < 0.01)) {
+      setBox(drag.target, drag.mode === 'draw' ? drag.previousBox : drag.box);
     }
   }
 
@@ -159,10 +183,20 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
           단계 {index + 1} / {total}
         </span>
         <span className="editor-hint">
-          {box
-            ? '박스를 드래그해 이동하거나 모서리로 크기를 조절하세요'
-            : '이미지 위에 드래그해서 강조할 영역을 그리세요'}
+          {tool === 'mark'
+            ? '드래그해서 번호 박스를 추가하세요'
+            : box
+              ? '박스를 드래그해 이동하거나 모서리로 크기를 조절하세요'
+              : '이미지 위에 드래그해서 강조할 영역을 그리세요'}
         </span>
+        <div className="action-picker compact">
+          <button className={'chip' + (tool === 'main' ? ' active' : '')} onClick={() => setTool('main')}>
+            강조 박스
+          </button>
+          <button className={'chip' + (tool === 'mark' ? ' active' : '')} onClick={() => setTool('mark')}>
+            + 번호 박스
+          </button>
+        </div>
         <button className="btn ghost small" onClick={onRecrop} title="이미지를 확대·축소하여 다시 자르기">
           🔍 이미지 편집
         </button>
@@ -213,6 +247,29 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
                 />
               )}
             </div>
+          )}
+          {marks.map((m, i) =>
+            m.w > 0 && m.h > 0 ? (
+              <div
+                key={i}
+                className="hl-box"
+                style={{
+                  left: `${m.x * 100}%`,
+                  top: `${m.y * 100}%`,
+                  width: `${m.w * 100}%`,
+                  height: `${m.h * 100}%`,
+                  borderColor: boxColor,
+                  borderRadius: boxRadius,
+                }}
+              >
+                <span className="h h-tr" />
+                <span className="h h-bl" />
+                <span className="h h-br" />
+                <span className="mark-num" style={{ backgroundColor: boxColor }}>
+                  {m.num}
+                </span>
+              </div>
+            ) : null,
           )}
         </div>
       </div>
@@ -287,6 +344,28 @@ export default function StepEditor({ step, index, total, onChange, onRecrop }: P
             </div>
           </div>
         </div>
+        {marks.length > 0 && (
+          <div className="field">
+            <label>번호 박스</label>
+            <div className="box-settings-row">
+              {marks.map((m, i) => (
+                <div key={i} className="compact-setting">
+                  <input
+                    className="delay-input"
+                    type="number"
+                    min={0}
+                    value={m.num}
+                    onChange={(e) => updateMark(i, { num: Number(e.target.value) || 0 })}
+                    title="박스 번호"
+                  />
+                  <button className="btn ghost small" onClick={() => setBox(i, null)} title="이 번호 박스 삭제">
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {step.action === 'info' && (
           <div className="field">
             <label>대기 시간</label>

@@ -503,6 +503,30 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
+.mark-box {
+  position: absolute;
+  border: 3px solid var(--accent);
+  pointer-events: none;
+}
+
+.mark-num {
+  position: absolute;
+  left: -13px;
+  top: -13px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 13px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(2, 32, 71, 0.25);
+  pointer-events: none;
+}
+
 .box-tag {
   position: absolute;
   top: 100%;

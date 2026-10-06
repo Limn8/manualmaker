@@ -122,6 +122,24 @@ export default function Player({ project, onClose }: Props) {
             <div className="player-stage">
               <div className="player-image-wrap">
                 <img src={step.image} alt={`단계 ${index + 1}`} draggable={false} />
+                {step.marks?.map((m, i) => (
+                  <div
+                    key={i}
+                    className="mark-box"
+                    style={{
+                      left: `${m.x * 100}%`,
+                      top: `${m.y * 100}%`,
+                      width: `${m.w * 100}%`,
+                      height: `${m.h * 100}%`,
+                      borderColor: boxColor,
+                      borderRadius: boxRadius,
+                    }}
+                  >
+                    <span className="mark-num" style={{ backgroundColor: boxColor }}>
+                      {m.num}
+                    </span>
+                  </div>
+                ))}
                 {step.box && (
                   <div
                     className={
