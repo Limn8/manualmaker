@@ -136,7 +136,7 @@ export default function StepList({
         <a className="fixed-badge privacy-link" href="/privacy.html" target="_blank" rel="noreferrer">
           개인정보처리방침
         </a>
-        <a className="fixed-badge creator-link" href="https://litt.ly/limn8" target="_blank" rel="noreferrer">
+        <a className="fixed-badge creator-link" href="https://limn8.kr" target="_blank" rel="noreferrer">
           제작: 경기이음온학교 임현우
         </a>
       </div>
